@@ -1,0 +1,52 @@
+{% load bench_extras %}{# Итог теста простыми словами. Один шаблон и для страницы теста (приходит с /api/comparison/), и для страницы результата. #}
+<div class="result-summary" data-result-summary>
+  <p class="result-status"><span aria-hidden="true">✓</span> Тест завершён</p>
+  <h1 class="result-heading">{{ cmp.title|default:"Ваш результат" }}</h1>
+  <div class="score-gauge">
+    <svg viewBox="0 0 240 220" aria-hidden="true">
+      <path class="gauge-track" d="M 47.9 182.1 A 102 102 0 1 1 192.1 182.1" pathLength="100" />
+      <path class="gauge-value" d="M 47.9 182.1 A 102 102 0 1 1 192.1 182.1" pathLength="100" stroke-dasharray="{{ cmp.percentile|default_if_none:'0'|default:'0' }} 100" data-gauge />
+    </svg>
+    <div class="score-gauge-label"><strong data-summary-score>{{ multi|ru }}</strong><span>баллов на всех ядрах</span></div>
+  </div>
+  <p class="result-comparison">{{ cmp.line|default:"Сравниваем с процессорами на сайте…" }}</p>
+  {% for phrase in cmp.phrases %}<p class="result-phrase">{{ phrase }}</p>{% empty %}{% if cmp.text %}<p class="result-description">{{ cmp.text }}</p>{% endif %}{% endfor %}
+  {% if cmp.percentile is not None %}
+  <div class="performance-scale">
+    <div class="performance-track" aria-hidden="true"><i></i><i></i><i></i><i></i><b style="left: {{ cmp.percentile }}%"></b></div>
+    <div class="performance-labels"><span>Медленнее всех</span><span>Быстрее всех</span></div>
+  </div>
+  {% endif %}
+  <div class="result-scores">
+    <div><p>Скорость одного ядра</p><strong data-summary-single>{{ single|ru }}</strong></div>
+    <div><p>Скорость всех ядер</p><strong data-summary-multi>{{ multi|ru }}</strong></div>
+  </div>
+
+  {% if cmp.ladder|length > 1 %}
+  <section class="ladder" aria-labelledby="ladder-h">
+    <h2 id="ladder-h">Вы среди других устройств</h2>
+    <ol class="ladder-list">
+      {% for x in cmp.ladder %}
+      <li{% if x.me %} class="me"{% endif %}>
+        <span class="l-name">{{ x.name }}{% if x.kind %} <small>{{ x.kind }}</small>{% endif %}{% if x.same %} <small>· такой же у других</small>{% endif %}</span>
+        <b class="l-score">{{ x.score|ru }}</b>
+        <span class="l-bar" aria-hidden="true"><i style="--w: {{ x.w }}%"></i></span>
+      </li>
+      {% endfor %}
+    </ol>
+    <p class="src">Баллы на всех ядрах. У каждого процессора — его средний результат на сайте. Чем длиннее полоска, тем быстрее.</p>
+  </section>
+  {% endif %}
+
+  {% if cmp.fit %}
+  <section class="fit" aria-labelledby="fit-h">
+    <h2 id="fit-h">Для чего хватит</h2>
+    <ul class="fit-list">
+      {% for t in cmp.fit %}
+      <li data-level="{{ t.level }}"><span class="fit-mark" aria-hidden="true">{% if t.level == "ok" %}✓{% elif t.level == "slow" %}≈{% else %}✕{% endif %}</span><span class="fit-task">{{ t.title }}</span><b>{{ t.verdict }}</b></li>
+      {% endfor %}
+    </ul>
+    <p class="src">Примерная оценка только по процессору. Для игр и монтажа важны ещё видеокарта и память.</p>
+  </section>
+  {% endif %}
+</div>

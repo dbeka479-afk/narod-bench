@@ -1,19 +1,21 @@
 import hashlib
 import json
+import math
 
 from django.core.cache import cache
 from django.db.models import Count
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, render
+from django.template.loader import render_to_string
 from django.templatetags.static import static
 from django.views.decorators.csrf import csrf_exempt
-from django.views.decorators.http import require_POST
+from django.views.decorators.http import require_GET, require_POST
 
 from . import payload
 from .engine import analysis, cpus, meta
 from .models import Result
 
-ASSET_V = "7"
+ASSET_V = "9"
 
 # Защита топа от засорения: не больше SAVE_LIMIT сохранений с одного адреса за SAVE_WINDOW секунд.
 SAVE_LIMIT, SAVE_WINDOW = 8, 15 * 60
@@ -36,6 +38,34 @@ def home(request):
 def detail(request, pk):
     r = get_object_or_404(Result, pk=pk)
     return render(request, "bench/detail.html", {"nav": "", "r": r, "p": r.data, "a": analysis.build(r)})
+
+
+def _score_param(request, name, required):
+    raw = request.GET.get(name, "")
+    if raw == "" and not required:
+        return None
+    x = float(raw)  # ValueError на «abc» и пустой строке
+    if not math.isfinite(x) or x < 0 or x > 10_000_000:
+        raise ValueError
+    return x
+
+
+@require_GET
+def api_comparison(request):
+    """Сравнение до сохранения (страница теста): ничего не записывает, отдаёт готовый блок «итог»."""
+    try:
+        if "multi" not in request.GET and "score" in request.GET:
+            multi = _score_param(request, "score", True)  # старое имя параметра
+        else:
+            multi = _score_param(request, "multi", True)
+        single = _score_param(request, "single", False)
+    except (ValueError, OverflowError):
+        return JsonResponse({"error": "Некорректное число баллов."}, status=400)
+    kind = "phone" if request.GET.get("kind") == "phone" else "pc"
+    passport = cpus.get(request.GET.get("cpu", ""))
+    c = analysis.compare(multi, single, kind, passport["key"] if passport else "")
+    html = render_to_string("bench/result_summary.html", {"cmp": c, "single": single, "multi": multi})
+    return JsonResponse(dict(title=c["title"], text=c["text"], line=c["line"], percentile=c["percentile"], html=html))
 
 
 def top(request):

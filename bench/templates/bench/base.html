@@ -4,28 +4,28 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="dark">
-<meta name="theme-color" content="#070707">
+<meta name="theme-color" content="#0c1018">
 <title>{% block title %}Народный бенчмарк{% endblock %}</title>
 <meta name="description" content="{% block description %}Проверьте процессор прямо в браузере: очки на одном и всех ядрах, частота, FPS, нагрев — и место в общем топе.{% endblock %}">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="{% static 'bench/css/bench.css' %}?v={{ V }}">
-<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect x='1' y='1' width='30' height='30' rx='9' fill='%23121212'/><rect x='7.5' y='17' width='4.5' height='8' rx='2.25' fill='%23555'/><rect x='13.75' y='11.5' width='4.5' height='13.5' rx='2.25' fill='%23999'/><rect x='20' y='6' width='4.5' height='19' rx='2.25' fill='%23c6ff3d'/></svg>">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect x='1' y='1' width='30' height='30' rx='9' fill='%23121212'/><rect x='7.5' y='17' width='4.5' height='8' rx='2.25' fill='%23555'/><rect x='13.75' y='11.5' width='4.5' height='13.5' rx='2.25' fill='%23999'/><rect x='20' y='6' width='4.5' height='19' rx='2.25' fill='%232dd4bf'/></svg>">
 </head>
 <body>
 <header class="topbar">
   <a class="brand" href="{% url 'home' %}" aria-label="Народный бенчмарк — на главную">
-    <svg viewBox="0 0 32 32" aria-hidden="true"><rect x="1.5" y="1.5" width="29" height="29" rx="9" fill="#121212" stroke="#2a2a2a"/><rect x="8" y="17" width="4" height="7" rx="2" fill="#4a4a4a"/><rect x="14" y="12" width="4" height="12" rx="2" fill="#8a8a8a"/><rect x="20" y="7" width="4" height="17" rx="2" fill="#c6ff3d"/></svg>
-    <span>Народный бенчмарк</span>
+    <span class="wordmark">narod<span>bench.</span></span>
   </a>
   <nav aria-label="Разделы">
     <a href="{% url 'home' %}"{% if nav == 'home' %} aria-current="page"{% endif %}>Тест</a>
-    <a href="{% url 'top' %}"{% if nav == 'top' %} aria-current="page"{% endif %}>Топ</a>
+    <a href="{% url 'top' %}"{% if nav == 'top' %} aria-current="page"{% endif %}>Рейтинг <span aria-hidden="true">↗</span></a>
+    <a href="#about" aria-label="О тесте">?</a>
   </nav>
 </header>
 <main>{% block content %}{% endblock %}</main>
-<footer class="foot">
+<footer class="foot" id="about">
   <p>Тесты выполняются в вашем браузере, на вашем процессоре. Сайт хранит только результаты: имя, которое вы ввели, модель и очки.</p>
   <p>Учебный проект. Модель процессора сайт угадывает, паспортные данные — из справочника и могут быть неточными; частота — оценка.</p>
 </footer>

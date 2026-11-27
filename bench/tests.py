@@ -209,6 +209,105 @@ class AnalysisTests(TestCase):
         self.assertAlmostEqual(board[0]["multi"], 9600, delta=1)
         self.assertEqual(len(analysis.leaderboard("fps", "runs")), 3)
 
+    # ------- понятное сравнение для обычного человека
+
+    SD8 = dict(cpu_key="qualcomm-snapdragon-8-gen-3", cpu="Qualcomm Snapdragon 8 Gen 3", threads=8)
+    I5 = dict(cpu_key="intel-core-i5-8250u", cpu="Intel Core i5-8250U", threads=8)
+
+    def test_no_minus_zero(self):
+        """Нагрев 0 % показывается как «+0,0», а не «−0,0»."""
+        from .templatetags.bench_extras import neg, signed
+        self.assertEqual(signed(neg(0.0)), "+0,0")
+        self.assertEqual(signed(neg(4.2)), "−4,2")
+        self.assertIsNone(neg(None))
+
+    def test_times_words(self):
+        self.assertEqual(analysis.times(1.5), "в 1,5 раза")
+        self.assertEqual(analysis.times(2.04), "в 2 раза")
+        self.assertEqual(analysis.times(5.0), "в 5 раз")
+        self.assertEqual(analysis.times(12.2), "в 12 раз")
+        self.assertEqual(analysis.times(22), "в 22 раза")
+
+    def test_compare_alone(self):
+        c = analysis.compare(5000, 700, "pc")
+        self.assertEqual(c["total"], 0)
+        self.assertIsNone(c["percentile"])
+        self.assertEqual(c["title"], "Вы первый на сайте")
+        self.assertEqual([x["me"] for x in c["ladder"]], [True])
+
+    def test_compare_too_few_cpus_no_verdict(self):
+        """С одним-двумя процессорами на сайте не пишем «Высокая производительность» и «быстрее 100%»."""
+        self.save(name="A", k=1.0)
+        c = analysis.compare(5000, 700, "pc")
+        self.assertIsNone(c["percentile"])
+        self.assertEqual(c["title"], "Ваш результат")
+        self.assertIn("мало", c["line"])
+        self.assertEqual([x["name"] for x in c["ladder"]], ["Ryzen 7 6800H", "Вы"])
+
+    def test_compare_counts_cpus_not_runs(self):
+        for i, k in enumerate((1.0, 1.1, 1.2)):  # три замера одного процессора — это один процессор, медиана 8800
+            self.save(name=f"A{i}", k=k)
+        self.save(name="B", k=0.4, **self.I5)    # 3200
+        self.save(name="C", k=0.5, **self.SD8)   # 4000
+        c = analysis.compare(6000, 900, "pc")
+        self.assertEqual((c["beaten"], c["total"], c["percentile"]), (2, 3, 67))
+        self.assertEqual(c["line"], "Быстрее 2 из 3 процессоров на сайте")
+        self.assertEqual(c["title"], "Выше среднего")
+        self.assertEqual([x["name"] for x in c["ladder"]], ["Ryzen 7 6800H", "Вы", "Snapdragon 8 Gen 3", "Core i5-8250U"])
+        self.assertEqual([x["kind"] for x in c["ladder"]], ["ноутбук", "", "телефон", "ноутбук"])
+        self.assertEqual(c["ladder"][0]["w"], 100)
+        self.assertEqual(c["phrases"], ["В 1,5 раза быстрее, чем телефон на Snapdragon 8 Gen 3",
+                                        "В 1,5 раза медленнее, чем ноутбук на Ryzen 7 6800H"])
+
+    def test_compare_same_cpu_and_unknown_names(self):
+        """Свой же процессор у других помечен, но с ним не сравниваем словами; вписанные от руки имена не в лесенке."""
+        self.save(name="A", k=1.0)
+        self.save(name="X", cpu_key="", cpu="asd", k=0.7)
+        self.save(name="C", k=0.5, **self.SD8)
+        c = analysis.compare(8100, 980, "pc", cpu_key="amd-ryzen-7-6800h")
+        self.assertEqual(c["total"], 3)
+        names = [x["name"] for x in c["ladder"]]
+        self.assertNotIn("asd", names)
+        self.assertEqual(names[0], "Вы · Ryzen 7 6800H")
+        same = next(x for x in c["ladder"] if x["name"] == "Ryzen 7 6800H")
+        self.assertTrue(same["same"])
+        self.assertEqual(c["phrases"], ["В 2 раза быстрее, чем телефон на Snapdragon 8 Gen 3"])
+
+    def test_ladder_fills_from_one_side(self):
+        """Если вы первый или последний, лесенка всё равно показывает до 7 строк, а не 4."""
+        phones = [c for c in cpus.CATALOG.values() if c["seg"] == "p"][:8]
+        for i, c in enumerate(phones):
+            self.save(name=f"P{i}", cpu_key=c["key"], cpu=c["name"], threads=8, k=0.1 * (i + 1))
+        top = analysis.compare(99999, 2000, "phone")["ladder"]
+        self.assertEqual(len(top), 7)
+        self.assertTrue(top[0]["me"])
+        bottom = analysis.compare(1, 1, "phone")["ladder"]
+        self.assertEqual(len(bottom), 7)
+        self.assertTrue(bottom[-1]["me"])
+
+    def test_compare_close_is_about_the_same(self):
+        self.save(name="C", k=0.5, **self.SD8)
+        self.assertEqual(analysis.compare(4200, 600, "phone")["phrases"][0], "Примерно как телефон на Snapdragon 8 Gen 3")
+
+    def test_compare_excludes_this_result(self):
+        r = self.save(name="A", k=1.0)
+        c = analysis.compare(r.multi, r.single, "pc", cpu_key=r.cpu_key, exclude_id=r.id)
+        self.assertEqual(c["total"], 0)
+
+    def test_fit_for_pc_and_phone(self):
+        strong = {t["title"]: t["level"] for t in analysis.fit(8200, 1035, "pc")}
+        self.assertEqual(strong["Современные игры"], "ok")
+        self.assertEqual(strong["Стримы и 3D"], "ok")
+        old = {t["title"]: t["level"] for t in analysis.fit(1500, 550, "pc")}
+        self.assertEqual(old["Браузер, учёба, фильмы"], "ok")
+        self.assertEqual(old["Современные игры"], "no")
+        ultrabook = {t["title"]: t["level"] for t in analysis.fit(3000, 650, "pc")}
+        self.assertEqual(ultrabook["Современные игры"], "slow")
+        phone = {t["title"]: t["level"] for t in analysis.fit(1487, 466, "phone")}
+        self.assertEqual(phone["Соцсети, браузер, видео"], "ok")
+        self.assertEqual(phone["Тяжёлые игры"], "slow")
+        self.assertNotIn("Стримы и 3D", phone)
+
 
 class PageTests(TestCase):
     def setUp(self):
@@ -270,6 +369,51 @@ class PageTests(TestCase):
         page = self.client.get("/")
         self.assertContains(page, '"format": "narod-bench/3"')
         self.assertContains(page, "amd-ryzen-7-6800h")
+
+    OTHERS = (("B", 0.3, "qualcomm-snapdragon-8-gen-3", "Qualcomm Snapdragon 8 Gen 3"),
+              ("C", 0.2, "intel-core-i5-8250u", "Intel Core i5-8250U"),
+              ("D", 0.1, "mediatek-helio-g99", "MediaTek Helio G99"))
+
+    def save_others(self):
+        for name, k, key, cpu in self.OTHERS:
+            self.assertEqual(self.save(fake(name, k=k, cpu_key=key, cpu=cpu, threads=8)).status_code, 200)
+
+    def test_comparison_before_save(self):
+        """Сравнение до сохранения: ничего не записывает, отдаёт готовый блок для страницы теста."""
+        d = self.client.get("/api/comparison/", {"multi": 7480, "single": 900, "kind": "pc"}).json()
+        self.assertIsNone(d["percentile"])
+        self.assertIn("Вы первый на сайте", d["html"])
+        self.save_others()
+        d = self.client.get("/api/comparison/", {"multi": 4000, "single": 500, "kind": "pc",
+                                                  "cpu": "amd-ryzen-7-6800h"}).json()
+        self.assertEqual(Result.objects.count(), 3)
+        self.assertEqual(d["percentile"], 100)
+        for text in ("Быстрее всех 3 процессоров на сайте", "Вы среди других устройств", "Вы · Ryzen 7 6800H",
+                     "В 1,7 раза быстрее, чем телефон на Snapdragon 8 Gen 3", "Для чего хватит", "4 000"):
+            self.assertIn(text, d["html"])
+        self.assertEqual(self.client.get("/api/comparison/?score=100").json()["percentile"], 0)  # старое имя параметра
+        for bad in ("", "nan", "inf", "-1", "abc"):
+            self.assertEqual(self.client.get("/api/comparison/", {"multi": bad}).status_code, 400, bad)
+        self.assertEqual(self.client.get("/api/comparison/", {"multi": 4000, "single": "x"}).status_code, 400)
+        self.assertEqual(self.client.get("/api/comparison/", {"multi": 0}).status_code, 200)
+        r = self.client.get("/api/comparison/", {"multi": 4000, "kind": "<script>", "cpu": "<b>нет</b>"})
+        self.assertEqual(r.status_code, 200)
+        self.assertNotIn("<script>", r.json()["html"])
+
+    def test_result_page_explains_in_plain_words(self):
+        first = self.save(fake("A", k=0.5)).json()
+        page = self.client.get(first["url"])
+        self.assertContains(page, "Вы первый на сайте")
+        self.assertContains(page, "Для чего хватит")
+        self.assertNotContains(page, "Высокая производительность")
+        self.save_others()
+        page = self.client.get(first["url"])
+        self.assertContains(page, "Быстрее всех 3 процессоров на сайте")
+        self.assertContains(page, "Высокая производительность")
+        self.assertContains(page, "В 1,7 раза быстрее, чем телефон на Snapdragon 8 Gen 3")
+        self.assertContains(page, "Вы среди других устройств")
+        phone = self.client.get(f"/r/{Result.objects.get(name='D').pk}/")
+        self.assertContains(phone, "Соцсети, браузер, видео")
 
     def test_home_starts_empty(self):
         """До нажатия «Начать» видны только заголовок и кнопка; данные о компьютере — в скрытом блоке."""

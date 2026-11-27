@@ -4,10 +4,14 @@
 {% block description %}{{ r.name }}: {{ r.cpu }} — {{ r.single|ru }} на одном ядре, {{ r.multi|ru }} на всех ядрах{% if r.fps %}, {{ r.fps|ru }} FPS{% endif %}.{% endblock %}
 {% block content %}
 {% with ps=a.passport %}
-<section class="panel res-card" data-vendor="{{ r.vendor }}">
+<section class="result-hero" aria-label="Итог теста">
+  {% include "bench/result_summary.html" with cmp=a.cmp single=r.single multi=r.multi %}
+  <a class="result-more" href="#result-details">Подробности теста <span aria-hidden="true">↓</span></a>
+</section>
+<section class="panel res-card" id="result-details" data-vendor="{{ r.vendor }}">
   <div class="res-title">
     <p class="eyebrow">Результат · {{ r.name }} · {{ r.created|date:"j E Y, H:i" }}</p>
-    <h1>{{ r.cpu }}</h1>
+    <h2>{{ r.cpu }}</h2>
     {% if a.rank %}<p class="rank"><b>{{ a.rank }}-е место</b> из {{ a.groups }} процессоров в <a href="{% url 'top' %}">топе</a> по всем ядрам</p>{% endif %}
     {% if ps %}
     <dl class="passport">
@@ -28,20 +32,10 @@
 </section>
 
 <section class="metrics" aria-label="Главные цифры">
-  <div class="metric big">
-    <p class="m-k">Одно ядро</p>
-    <p class="m-v">{{ r.single|ru }}</p>
-    <p class="m-s">{% if a.pct.single is not None %}быстрее, чем {{ a.pct.single }}% замеров{% else %}первый замер на сайте{% endif %}</p>
-  </div>
-  <div class="metric big">
-    <p class="m-k">Все ядра</p>
-    <p class="m-v">{{ r.multi|ru }}</p>
-    <p class="m-s">{% if a.pct.multi is not None %}быстрее, чем {{ a.pct.multi }}% замеров{% else %}первый замер на сайте{% endif %}</p>
-  </div>
   <div class="metric">
     <p class="m-k">FPS в сцене</p>
     <p class="m-v">{{ r.fps|ru }}</p>
-    <p class="m-s">{{ p.fps.objects|ru }} объектов, 1 поток{% if a.pct.fps is not None %} · лучше {{ a.pct.fps }}%{% endif %}</p>
+    <p class="m-s">{{ p.fps.objects|ru }} объектов, 1 поток{% if a.pct.fps %} · лучше {{ a.pct.fps }}% замеров{% endif %}</p>
   </div>
   <div class="metric">
     <p class="m-k">Частота <small>оценка</small></p>

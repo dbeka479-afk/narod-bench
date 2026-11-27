@@ -43,7 +43,8 @@ def signed(x, d=1):
     """Изменение со знаком: −8,0."""
     if x is None:
         return "—"
-    return f"{float(x):+.{int(d)}f}".replace(".", ",").replace("-", "−")
+    v = round(float(x), int(d)) + 0.0  # «+ 0.0» превращает −0.0 в 0.0: без «−0,0» на экране
+    return f"{v:+.{int(d)}f}".replace(".", ",").replace("-", "−")
 
 
 @register.filter

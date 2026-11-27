@@ -99,12 +99,8 @@
     </div>
   </section>
 
-  <section class="panel done" id="done" hidden aria-labelledby="done-k">
-    <p class="done-k" id="done-k">Тест завершён</p>
-    <div class="done-nums">
-      <p><b id="d-single">—</b><span>очков на одном ядре</span></p>
-      <p><b id="d-multi">—</b><span>очков на всех ядрах</span></p>
-    </div>
+  <section class="result-hero done" id="done" hidden aria-label="Итог теста">
+    {% include "bench/result_summary.html" %}
     <div class="save-row">
       <label class="name">
         <span>Имя в топе</span>

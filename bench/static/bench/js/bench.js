@@ -135,6 +135,7 @@
       if (!G.list.some((x) => x.c.key === c.key)) extra = c;
     }
     paint();
+    if (result && !running) compare();
   }
 
   function coresText(c) {
@@ -209,7 +210,8 @@
       hint.textContent = whereToLook();
     }
     $("save").disabled = !c || saving;
-    $("save-hint").textContent = c ? "" : "Чтобы сохранить результат, укажите процессор: нажмите «не тот?» вверху страницы.";
+    // после теста карточка процессора стоит под итогом, а кнопка в ней называется «выбрать»
+    $("save-hint").textContent = c ? "" : "Чтобы сохранить результат, выберите свой процессор — список чуть ниже.";
     $("fix").textContent = $("picker").hidden ? (c ? "не тот?" : "выбрать") : "скрыть";
     renderCards();
   }
@@ -359,12 +361,13 @@
 
   // предпросмотр игровой сцены
   const fcv = $("fps-canvas");
+  const cssVar = (name, fallback) => getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback;
   function drawFlock(pts) {
     const ctx = fcv.getContext("2d");
     const w = fcv.width, h = fcv.height;
-    ctx.fillStyle = "#0b0b0b";
+    ctx.fillStyle = cssVar("--void", "#0c1018"); // цвета — из темы сайта
     ctx.fillRect(0, 0, w, h);
-    ctx.fillStyle = "#c6ff3d";
+    ctx.fillStyle = cssVar("--signal", "#2dd4bf");
     for (let i = 0; i < pts.length; i += 2) ctx.fillRect(pts[i] * w, pts[i + 1] * h, 1.6, 1.6);
   }
   function sizeCanvas() {
@@ -412,11 +415,13 @@
   // ---------- тест (запускается только после разрешения) ----------
   let pool = null, running = false, hidden = false;
   let result = null, saving = false, saved = false; // result — готовый замер, ещё не сохранённый в топ
+  const BLANK_SUMMARY = $("done").querySelector("[data-result-summary]").outerHTML;
 
   async function run() {
     if (running) return;
     if (typeof Worker === "undefined") return fail("Браузер не поддерживает Web Workers — откройте сайт в Chrome, Edge, Firefox или Safari.");
 
+    document.body.classList.remove("result-ready");
     running = true;
     hidden = document.hidden;
     result = null;
@@ -560,12 +565,44 @@
     document.querySelectorAll("#steps li").forEach((li) => { li.classList.add("done"); li.classList.remove("now"); });
     $("stage").textContent = "Готово";
     $("current").textContent = "Все тесты выполнены";
-    $("d-single").textContent = fmt(geomean(TESTS.map((t) => score(t.key, result.single[t.key].rate))));
-    $("d-multi").textContent = fmt(geomean(TESTS.map((t) => score(t.key, result.multi[t.key].rate))));
+    result.scores = {
+      single: geomean(TESTS.map((t) => score(t.key, result.single[t.key].rate))),
+      multi: geomean(TESTS.map((t) => score(t.key, result.multi[t.key].rate))),
+    };
+    // сразу — баллы, через мгновение сервер присылает готовый блок: «быстрее N из M», лесенка, «для чего хватит»
+    $("done").querySelector("[data-result-summary]").outerHTML = BLANK_SUMMARY; // без сравнения от прошлого запуска
+    const box = $("done").querySelector("[data-result-summary]");
+    box.querySelector("[data-summary-single]").textContent = fmt(result.scores.single);
+    box.querySelector("[data-summary-multi]").textContent = fmt(result.scores.multi);
+    box.querySelector("[data-summary-score]").textContent = fmt(result.scores.multi);
+    box.querySelector("[data-gauge]").setAttribute("stroke-dasharray", "0 100");
+    compare();
     $("again").hidden = false;
     $("done").hidden = false;
+    document.body.classList.add("result-ready");
     paint();
-    $("done").scrollIntoView({ behavior: "smooth", block: "center" });
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  // Итог простыми словами считает сервер по всем процессорам на сайте; в топ при этом ничего не записывается.
+  // Вызывается после теста и ещё раз, если человек поправил процессор («не тот?»): меняется «Вы · …» и тип устройства.
+  function compare() {
+    if (!result || !result.scores) return;
+    const completed = result;
+    const phone = mobileKind() || !!(chosen && chosen.seg === "p");
+    const q = new URLSearchParams({ multi: result.scores.multi.toFixed(1), single: result.scores.single.toFixed(1),
+      kind: phone ? "phone" : "pc", cpu: (chosen && chosen.key) || "" });
+    fetch(`/api/comparison/?${q}`)
+      .then((r) => { if (!r.ok) throw new Error(); return r.json(); })
+      .then((data) => {
+        if (result !== completed) return;
+        $("done").querySelector("[data-result-summary]").outerHTML = data.html;
+      })
+      .catch(() => {
+        if (result !== completed) return;
+        const line = $("done").querySelector(".result-comparison");
+        if (line) line.textContent = "Сравнить с другими сейчас не получилось — баллы готовы, результат можно сохранить.";
+      });
   }
 
   async function save() {
