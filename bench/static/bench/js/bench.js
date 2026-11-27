@@ -28,7 +28,7 @@
   const geomean = (xs) => { const v = xs.filter((x) => x > 0); return v.length ? Math.exp(v.reduce((s, x) => s + Math.log(x), 0) / v.length) : 0; };
 
   const DEVICE = store.get("nb.device") || (() => { const id = randomId(); store.set("nb.device", id); return id; })();
-  const THREADS = Math.max(1, Math.min(256, navigator.hardwareConcurrency || 4));
+  const THREADS = Math.max(1, Math.min(256, navigator.hardwareConcurrency || 4)); // сколько потоков сообщает браузер
   const T = { warm: 250, single: 1500, multi: 1500, scale: 1000, marathon: 20, freq: 1200, fps: 3000, fpsWarm: 400 };
   const params = new URLSearchParams(location.search);
 
@@ -115,10 +115,20 @@
       : /exynos/.test(l) ? "samsung" : /tensor/.test(l) ? "google" : /unisoc/.test(l) ? "unisoc"
       : /kirin|hisilicon/.test(l) ? "hisilicon" : /apple/.test(l) ? "apple" : "other";
   };
+  // Safari занижает число потоков: у iPhone (A11 и новее) 6 ядер, а браузер говорит 4; на Mac — не больше 8.
+  // На iPhone и iPad все браузеры работают на движке Safari. Остальные браузеры сообщают число честно.
+  const undercounts = () => !!SYS && (SYS.br.engine === "JavaScriptCore" || SYS.os === "iOS");
+  // сколько потоков у процессора на самом деле (по справочнику), если браузер занижает
+  const realThreads = (c) => (undercounts() && c && c.threads > THREADS ? Math.min(c.threads, 64) : THREADS);
+  // сколько рабочих потоков нагружает тест
+  const loadThreads = () => {
+    if (chosen && !chosen.est) return realThreads(chosen);
+    return undercounts() && G.kind === "phone" ? Math.max(THREADS, 6) : THREADS; // любой iPhone с 2017 года — 6 ядер
+  };
   // у телефонов и Mac нет «двух потоков на ядро», у остальных компьютеров обычно есть
-  const estCores = () => (THREADS >= 4 && G.kind !== "mac" && !mobileKind() ? Math.round(THREADS / 2) : THREADS);
+  const estCores = () => (THREADS >= 4 && G.kind !== "mac" && !mobileKind() ? Math.round(THREADS / 2) : loadThreads());
   // подходит ли процессор этому устройству: телефонный — телефону; у компьютера число потоков браузер знает точно
-  const fits = (c) => (c.seg === "p") === mobileKind() && (c.seg === "p" || c.threads === THREADS);
+  const fits = (c) => (c.seg === "p") === mobileKind() && (c.seg === "p" || c.threads === THREADS || realThreads(c) === c.threads);
   let chosen = null; // { key, name, vendor, cores, threads, boost, year, est, sure, why }
   let extra = null;  // выбранный через поиск, если его нет среди угаданных
 
@@ -128,7 +138,7 @@
       chosen = { key: "", name: c.name, vendor: vendorOfText(c.name), cores: estCores(), threads: null, est: true, sure: true, why: "вписан вами" };
       store.set("nb.cpu", "other:" + c.name);
     } else {
-      chosen = { key: c.key, name: c.name, vendor: c.vendor, cores: Math.min(c.cores, THREADS), threads: c.threads,
+      chosen = { key: c.key, name: c.name, vendor: c.vendor, cores: Math.min(c.cores, realThreads(c)), threads: c.threads,
         boost: c.boost, year: c.year, seg: c.seg, est: false, sure: how !== "auto",
         why: why || (how === "manual" ? "выбран вами" : G.why) };
       if (how === "manual") store.set("nb.cpu", c.key);
@@ -197,11 +207,13 @@
     if (!c) sub.push("Браузер не сообщает модель процессора — " + (G.list.length ? "выберите свой из похожих ниже" : "найдите свой ниже") + ", сайт запомнит");
     $("cpu-sub").textContent = sub.filter(Boolean).join(" · ");
     // ядра берутся из справочника — показываем их, только если в модели уверены; потоки браузер знает точно
-    $("det-cores").textContent = c && !c.est && c.sure ? `${c.cores} / ${THREADS}` : plural(THREADS, THR);
+    $("det-cores").textContent = c && !c.est && c.sure ? `${c.cores} / ${loadThreads()}` : plural(loadThreads(), THR);
 
     const hint = $("cpu-hint");
     hint.classList.remove("bad");
-    if (c && c.threads && c.threads !== THREADS && c.seg !== "p") {
+    if (c && c.threads && realThreads(c) === c.threads && c.threads > THREADS) {
+      hint.textContent = `Браузер сообщает только ${plural(THREADS, THR)}, но у ${c.name} их ${c.threads} — тест нагрузит все ${c.threads}.`;
+    } else if (c && c.threads && c.threads !== THREADS && c.seg !== "p") {
       hint.textContent = `Браузер видит ${plural(THREADS, THR)}, а у ${c.name} их ${c.threads}. Проверьте, тот ли процессор выбран.`;
       hint.classList.add("bad");
     } else if (!c && G.gpu.discrete) {
@@ -301,7 +313,7 @@
   const plannedMs = (points) => 3 * (T.freq + 400) + TESTS.length * (2 * T.warm + T.single + T.multi) + T.fps + T.fpsWarm
     + points * (T.warm + T.scale) + T.marathon * 1000;
   function etaText() {
-    const sec = (plannedMs(scalePoints(THREADS, chosen ? chosen.cores : estCores()).length) * 1.15) / 1000;
+    const sec = (plannedMs(scalePoints(loadThreads(), chosen ? chosen.cores : estCores()).length) * 1.15) / 1000;
     const m = Math.round(sec / 30) / 2; // с точностью до полминуты
     return m <= 1 ? "около минуты" : m % 1 ? `около ${fmt(m, 1)} минуты` : `около ${m} минут`;
   }
@@ -436,8 +448,9 @@
     sizeCanvas();
     drawFlock(new Float32Array(0));
 
+    const N = loadThreads(); // рабочих потоков: сколько ядер на самом деле (Safari сообщает меньше)
     const cores = chosen ? chosen.cores : estCores();
-    const points = scalePoints(THREADS, cores);
+    const points = scalePoints(N, cores);
     const total = plannedMs(points.length);
     let doneMs = 0, stepMs = 0, stepAt = performance.now();
     const step = (ms) => { doneMs += stepMs; stepMs = ms; stepAt = performance.now(); };
@@ -454,7 +467,7 @@
 
     const t0 = performance.now();
     const power0 = await battery();
-    pool = new Pool(THREADS);
+    pool = new Pool(N);
     try {
       // 1. частота: одно ядро (пока процессор холодный и разгоняется сильнее всего), затем все ядра
       stage(1, "одно ядро", null, 1);
@@ -462,9 +475,9 @@
       const [f1] = await pool.run(1, { cmd: "freq", ms: T.freq });
       freq.single = f1.ghz;
       $("freq-1").textContent = ghz(f1.ghz);
-      stage(1, `все ${plural(THREADS, THR)}`, null, THREADS);
+      stage(1, `все ${plural(N, THR)}`, null, N);
       step(T.freq + 400);
-      const fa = await pool.run(THREADS, { cmd: "freq", ms: T.freq });
+      const fa = await pool.run(N, { cmd: "freq", ms: T.freq });
       freq.multi = median(fa.map((r) => r.ghz));
       $("freq-all").textContent = ghz(freq.multi);
 
@@ -480,15 +493,15 @@
 
       // 3. все потоки сразу
       for (const t of TESTS) {
-        stage(3, null, t, THREADS);
+        stage(3, null, t, N);
         step(T.warm + T.multi);
-        const rs = await pool.run(THREADS, { cmd: "run", key: t.key, warm: T.warm, ms: T.multi, opt: { mb: 8 } });
+        const rs = await pool.run(N, { cmd: "run", key: t.key, warm: T.warm, ms: T.multi, opt: { mb: 8 } });
         const rate = rs.reduce((s, r) => s + r.units / r.sec, 0);
         multi[t.key] = { rate, check: rs[0].check };
         cell(t.key, "m", fmt(score(t.key, rate)));
         cell(t.key, "x", "×" + fmt(rate / single[t.key].rate, 1));
       }
-      await pool.run(THREADS, { cmd: "free" });
+      await pool.run(N, { cmd: "free" });
 
       // 4. игровая сцена: один поток, как главный поток игры
       stage(4, `стая из ${fmt(CFG.fps_objects)} объектов · 1 поток`, null, 1);
@@ -514,11 +527,11 @@
       }
 
       // 6. марафон: все потоки без перерыва — видно, сбрасывает ли процессор частоту от нагрева
-      stage(6, `${T.marathon} секунд полной нагрузки`, null, THREADS);
+      stage(6, `${T.marathon} секунд полной нагрузки`, null, N);
       step(T.marathon * 1000);
       const m0 = performance.now();
       let drawn = 0;
-      await pool.run(THREADS, { cmd: "run", key: "float", warm: 0, ms: T.marathon * 1000, ticks: true }, (d) => {
+      await pool.run(N, { cmd: "run", key: "float", warm: 0, ms: T.marathon * 1000, ticks: true }, (d) => {
         const b = Math.floor((performance.now() - m0) / 1000);
         if (b < T.marathon) buckets[b] += d.units;
         if (b > drawn) { drawn = b; drawMarathon(b); }
@@ -527,7 +540,7 @@
       // частота сразу после нагрузки — «горячая»
       $("current").textContent = "частота после нагрева";
       step(T.freq + 400);
-      const fh = await pool.run(THREADS, { cmd: "freq", ms: T.freq });
+      const fh = await pool.run(N, { cmd: "freq", ms: T.freq });
       freq.hot = median(fh.map((r) => r.ghz));
       $("freq-hot").textContent = ghz(freq.hot);
 
@@ -537,7 +550,7 @@
       result = {
         format: CFG.format, uid: randomId(), device: DEVICE, hidden,
         duration: (performance.now() - t0) / 1000,
-        system: { threads: THREADS, browser: SYS.br.browser, engine: SYS.br.engine, os: SYS.os, gpu: SYS.gpu, ram: SYS.ram, power },
+        system: { threads: N, browser: SYS.br.browser, engine: SYS.br.engine, os: SYS.os, gpu: SYS.gpu, ram: SYS.ram, power },
         single, multi, scaling, marathon: { series: buckets }, freq, fps,
       };
       finished();

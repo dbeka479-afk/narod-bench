@@ -375,6 +375,17 @@ _MOBILE = [
     ("Qualcomm Snapdragon 439", 2018, 8, 8, 1.95, "TSMC 12 нм", "8× A53", "Adreno 505"),
 
     # ---------------- MediaTek ----------------
+    ("MediaTek Dimensity 9500", 2025, 8, 8, 4.21, "TSMC 3 нм", "1× C1-Ultra + 3× C1-Premium + 4× C1-Pro", "Mali-G1-Ultra MC12"),
+    ("MediaTek Dimensity 9400+", 2025, 8, 8, 3.73, "TSMC 3 нм", "1× X925 + 3× X4 + 4× A720", "Immortalis-G925 MC12"),
+    ("MediaTek Dimensity 8450", 2025, 8, 8, 3.25, "TSMC 4 нм", "1× A725 + 3× A725 + 4× A725", "Mali-G720 MC7"),
+    ("MediaTek Dimensity 8400", 2024, 8, 8, 3.25, "TSMC 4 нм", "1× A725 + 3× A725 + 4× A725", "Mali-G720 MC7"),
+    ("MediaTek Dimensity 8350", 2024, 8, 8, 3.35, "TSMC 4 нм", "4× A715 + 4× A510", "Mali-G615 MC6"),
+    ("MediaTek Dimensity 7400", 2025, 8, 8, 2.6, "TSMC 4 нм", "4× A78 + 4× A55", "Mali-G615 MC2"),
+    ("MediaTek Dimensity 7020", 2023, 8, 8, 2.2, "TSMC 6 нм", "2× A78 + 6× A55", "PowerVR BXM-8-256"),
+    ("MediaTek Dimensity 6400", 2025, 8, 8, 2.5, "TSMC 6 нм", "2× A76 + 6× A55", "Mali-G57 MC2"),
+    ("MediaTek Helio G200", 2025, 8, 8, 2.2, "TSMC 6 нм", "2× A76 + 6× A55", "Mali-G57 MC2"),
+    ("MediaTek Helio G100", 2024, 8, 8, 2.2, "TSMC 6 нм", "2× A76 + 6× A55", "Mali-G57 MC2"),
+    ("MediaTek Helio G91", 2023, 8, 8, 2.0, "TSMC 12 нм", "2× A75 + 6× A55", "Mali-G52 MC2"),
     ("MediaTek Dimensity 9400", 2024, 8, 8, 3.63, "TSMC 3 нм", "1× X925 + 3× X4 + 4× A720", "Immortalis-G925 MC12"),
     ("MediaTek Dimensity 9300", 2023, 8, 8, 3.25, "TSMC 4 нм", "4× X4 + 4× A720", "Immortalis-G720 MC12"),
     ("MediaTek Dimensity 9200", 2022, 8, 8, 3.05, "TSMC 4 нм", "1× X3 + 3× A715 + 4× A510", "Immortalis-G715 MC11"),

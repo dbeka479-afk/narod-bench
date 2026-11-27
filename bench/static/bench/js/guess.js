@@ -70,23 +70,31 @@ const Guess = (() => {
   }
 
   // ---------- видеокарта телефона: «Adreno (TM) 642L» → adreno-642l, «Mali-G57 MC2» → mali-g57 ×2 ----------
+  // maker — кто делает графику: по нему подбираются похожие чипы, если точной модели нет в справочнике.
+  // generic — браузер назвал только семейство («Mali» без номера): точной модели не узнать.
   function mobileGpu(s) {
     s = String(s || "");
     let m = s.match(/Adreno\D{0,8}?(\d{3}[A-Z]?)\b/i);
-    if (m) return { f: "adreno-" + m[1].toLowerCase(), n: 0, vendor: "qualcomm", label: "Adreno " + m[1].toUpperCase() };
-    m = s.match(/(Mali|Immortalis)[-\s]?(G\d{2,3}[A-Z]?)(?:\s*(MC|MP)(\d+))?/i);
+    if (m) return { f: "adreno-" + m[1].toLowerCase(), n: 0, vendor: "qualcomm", maker: "adreno", label: "Adreno " + m[1].toUpperCase() };
+    // «Mali-G57 MC2», «Immortalis-G925 MC12» и новые имена 2025 года: «Mali-G1-Ultra MC12»
+    m = s.match(/(Mali|Immortalis)[-\s]?(G\d{1,3}(?:-(?:Ultra|Premium|Pro))?[A-Z]?)\b(?:\s*(MC|MP)(\d+))?/i);
     if (m) {
-      const label = `${m[1][0].toUpperCase()}${m[1].slice(1).toLowerCase()}-${m[2].toUpperCase().replace(/S$/, "s")}`;
-      return { f: (m[1] + "-" + m[2]).toLowerCase(), n: m[4] ? +m[4] : 0, vendor: null,
+      const g = m[2].replace(/^g/i, "G").replace(/-(\w)(\w*)$/, (_, a, b) => `-${a.toUpperCase()}${b.toLowerCase()}`);
+      const label = `${m[1][0].toUpperCase()}${m[1].slice(1).toLowerCase()}-${g}`;
+      return { f: (m[1] + "-" + m[2]).toLowerCase(), n: m[4] ? +m[4] : 0, vendor: null, maker: "arm",
         label: label + (m[4] ? ` ${m[3].toUpperCase()}${m[4]}` : "") };
     }
     m = s.match(/Xclipse\s?(\d{3})/i);
-    if (m) return { f: "xclipse-" + m[1], n: 0, vendor: "samsung", label: "Xclipse " + m[1] };
-    m = s.match(/PowerVR.*?\b(GE\d{4}|BXM-\d+-\d+|DXT-\d+-\d+)/i);
-    if (m) return { f: "powervr-" + m[1].toLowerCase(), n: 0, vendor: null, label: "PowerVR " + m[1].toUpperCase() };
+    if (m) return { f: "xclipse-" + m[1], n: 0, vendor: "samsung", maker: "xclipse", label: "Xclipse " + m[1] };
+    // «PowerVR Rogue GE8320», «PowerVR B-Series BXM-8-256», а иногда просто «IMG BXM-8-256»
+    m = s.match(/(?:PowerVR|IMG)\b.*?\b(GE\d{4}|BXM-\d+-\d+|DXT-\d+-\d+)/i);
+    if (m) return { f: "powervr-" + m[1].toLowerCase(), n: 0, vendor: null, maker: "img", label: "PowerVR " + m[1].toUpperCase() };
     m = s.match(/Maleoon\s?(\d{3})/i);
-    if (m) return { f: "maleoon-" + m[1], n: 0, vendor: "hisilicon", label: "Maleoon " + m[1] };
-    if (/^\s*Apple GPU\s*$/i.test(s)) return { f: "apple-gpu", n: 0, vendor: "apple", label: "Apple GPU" };
+    if (m) return { f: "maleoon-" + m[1], n: 0, vendor: "hisilicon", maker: "maleoon", label: "Maleoon " + m[1] };
+    if (/^\s*Apple GPU\s*$/i.test(s)) return { f: "apple-gpu", n: 0, vendor: "apple", maker: "apple", label: "Apple GPU" };
+    // браузер скрыл номер: «Mali», «Mali-G», «ARM Mali», «PowerVR»
+    if (/\b(Mali|Immortalis)\b/i.test(s)) return { f: "mali", n: 0, vendor: null, maker: "arm", generic: true, label: "Mali" };
+    if (/\bPowerVR\b/i.test(s)) return { f: "powervr", n: 0, vendor: null, maker: "img", generic: true, label: "PowerVR" };
     return null;
   }
 
@@ -173,6 +181,22 @@ const Guess = (() => {
       if (mk) s += byModel ? 80 : -30;
       if (c.threads === env.threads) s += 4; // Android иногда отключает часть ядер — поэтому не строго
       res.push({ c, s: s + bonus(c), hit: gpuHit, model: byModel });
+    }
+    // Графика узнана, но такой модели в справочнике нет (новый чип) или браузер скрыл номер («Mali»):
+    // предлагаем чипы с графикой того же производителя — для Mali это почти всегда MediaTek, а не Snapdragon.
+    if (mg && !res.some((x) => x.hit || x.model)) {
+      for (const c of cfg.catalog) {
+        if (c.seg !== "p" || c.vendor === "apple" || res.some((x) => x.c === c)) continue;
+        const cg = mobileGpu(c.gpu);
+        if (cg && cg.maker === mg.maker) res.push({ c, s: 20 + bonus(c), hit: false, model: false });
+      }
+      finish(out, res);
+      const top6 = res.slice(0, 6), count = {};
+      top6.forEach((x) => { count[x.c.vendor] = (count[x.c.vendor] || 0) + 1; });
+      const main = Object.keys(count).sort((a, b) => count[b] - count[a])[0];
+      out.vendor = main && count[main] > top6.length / 2 ? main : mg.vendor; // «Процессор MediaTek» вместо «модель не видна»
+      out.mg = mg;
+      return out;
     }
     finish(out, res);
     const top = res[0];

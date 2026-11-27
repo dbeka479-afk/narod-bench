@@ -86,6 +86,19 @@ class CatalogTests(TestCase):
         self.assertEqual(fam("Intel(R) UHD Graphics 630"), "cfl-s cfl-h cml-s cml-h")  # не путается со старой HD 630
         self.assertEqual(fam("ANGLE (Qualcomm, Qualcomm(R) Adreno(TM) X1-85 GPU Direct3D11)"), "x1")
 
+    def test_new_mediatek_chips(self):
+        """Новые MediaTek 2023–2025: без них телефон с Mali-G720 (Dimensity 8400) получал пустой список."""
+        for key, gpu in (("mediatek-dimensity-9500", "Mali-G1-Ultra MC12"), ("mediatek-dimensity-9400-plus", "Immortalis-G925 MC12"),
+                         ("mediatek-dimensity-8450", "Mali-G720 MC7"), ("mediatek-dimensity-8400", "Mali-G720 MC7"),
+                         ("mediatek-dimensity-8350", "Mali-G615 MC6"), ("mediatek-dimensity-7400", "Mali-G615 MC2"),
+                         ("mediatek-dimensity-7020", "PowerVR BXM-8-256"), ("mediatek-dimensity-6400", "Mali-G57 MC2"),
+                         ("mediatek-helio-g200", "Mali-G57 MC2"), ("mediatek-helio-g100", "Mali-G57 MC2"),
+                         ("mediatek-helio-g91", "Mali-G52 MC2")):
+            c = cpus.get(key)
+            self.assertIsNotNone(c, key)
+            self.assertEqual((c["seg"], c["vendor"], c["gpu"]), ("p", "mediatek", gpu), key)
+        self.assertEqual(cpus.match("Dimensity 8400 Ultra")["key"], "mediatek-dimensity-8400")
+
     def test_model_rules_point_to_catalog(self):
         import re
         for pattern, keys in cpus.MODEL_RULES:
@@ -119,7 +132,7 @@ class PayloadTests(TestCase):
     def test_unknown_cpu_is_kept_as_typed(self):
         c = clean(fake(cpu_key="", cpu="Эльбрус-8СВ"))
         self.assertEqual((c["system"]["cpu_key"], c["system"]["cpu"], c["system"]["vendor"]), ("", "Эльбрус-8СВ", "other"))
-        c = clean(fake(cpu_key="", cpu="Dimensity 9500"))  # нет в справочнике, но фирма понятна
+        c = clean(fake(cpu_key="", cpu="Dimensity 9600"))  # нет в справочнике, но фирма понятна
         self.assertEqual((c["system"]["cpu_key"], c["system"]["vendor"]), ("", "mediatek"))
         c = clean(fake(cpu_key="", cpu="ryzen 5 5600x"))  # вписанный от руки, но есть в справочнике
         self.assertEqual(c["system"]["cpu_key"], "amd-ryzen-5-5600x")
